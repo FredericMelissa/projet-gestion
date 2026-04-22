@@ -1,4 +1,4 @@
-# 🚀 Digital Projects — Plateforme de Gestion de Projets
+# Digital Projects — Plateforme de Gestion de Projets
 
 ![Version](https://img.shields.io/badge/version-1.0.0-6C63FF)
 ![React](https://img.shields.io/badge/React-18-61DAFB)
@@ -9,7 +9,7 @@
 
 ---
 
-## 📋 Table des matières
+## Table des matières
 
 - [Aperçu](#aperçu)
 - [Fonctionnalités](#fonctionnalités)
@@ -22,31 +22,31 @@
 
 ---
 
-## 🎯 Aperçu
+## Aperçu
 
 Digital Projects est une application web full-stack permettant aux équipes de gérer leurs projets et tâches de manière collaborative. Elle offre une interface moderne avec tableau Kanban, authentification sécurisée et tableau de bord interactif.
 
 ---
 
-## ✨ Fonctionnalités
+## Fonctionnalités
 
 ### Niveau 1 — Fonctionnalités de base
-- ✅ **Authentification** — Inscription, connexion, déconnexion sécurisée (JWT)
-- ✅ **Gestion des projets** — Créer, lister, voir, modifier, supprimer
-- ✅ **Gestion des tâches** — Créer, assigner, changer de statut, supprimer
-- ✅ **Tableau Kanban** — 3 colonnes : À faire / En cours / Terminé
-- ✅ **Rôles** — Administrateur / Membre
-- ✅ **Profil utilisateur** — Voir et modifier ses informations
+- **Authentification** — Inscription, connexion, déconnexion sécurisée (JWT)
+- **Gestion des projets** — Créer, lister, voir, modifier, supprimer
+- **Gestion des tâches** — Créer, assigner, changer de statut, supprimer
+- **Tableau Kanban** — 3 colonnes : À faire / En cours / Terminé
+- **Rôles** — Administrateur / Membre
+- **Profil utilisateur** — Voir et modifier ses informations
 
 ### Niveau 2 — Fonctionnalités avancées
-- ✅ **Drag & Drop** — Glisser-déposer les tâches entre colonnes
-- ✅ **Recherche instantanée** — Filtrer les projets en temps réel
-- ✅ **Graphiques** — Statistiques visuelles sur le dashboard
-- ✅ **Notifications visuelles** — Messages de succès/erreur
+- **Drag & Drop** — Glisser-déposer les tâches entre colonnes
+- **Recherche instantanée** — Filtrer les projets en temps réel
+- **Graphiques** — Statistiques visuelles sur le dashboard
+- **Notifications visuelles** — Messages de succès/erreur
 
 ---
 
-## 🛠️ Technologies utilisées
+## Technologies utilisées
 
 ### Frontend
 | Technologie | Rôle |
@@ -76,7 +76,7 @@ Digital Projects est une application web full-stack permettant aux équipes de g
 
 ---
 
-## 📦 Prérequis
+## Prérequis
 
 Avant d'installer le projet, assure-toi d'avoir :
 
@@ -86,7 +86,7 @@ Avant d'installer le projet, assure-toi d'avoir :
 
 ---
 
-## ⚙️ Installation
+## Installation
 
 ### 1. Cloner le projet
 ```bash
@@ -129,7 +129,7 @@ npm install
 
 ---
 
-## 🚀 Lancement
+## Lancement
 
 ### Démarrer le Backend
 ```bash
@@ -145,11 +145,11 @@ npm start
 ```
 L'application s'ouvre sur `http://localhost:3000`
 
-> ⚠️ **Important :** Le Backend doit être démarré AVANT le Frontend !
+> **Important :** Le Backend doit être démarré AVANT le Frontend !
 
 ---
 
-## 🔌 Endpoints API
+##  Endpoints API
 
 ### Authentification
 | Méthode | Endpoint | Description |
@@ -157,7 +157,7 @@ L'application s'ouvre sur `http://localhost:3000`
 | POST | `/api/auth/inscription` | Créer un compte |
 | POST | `/api/auth/connexion` | Se connecter |
 
-### Projets (🔒 token requis)
+### Projets (token requis)
 | Méthode | Endpoint | Description |
 |---|---|---|
 | GET | `/api/projets` | Lister tous les projets |
@@ -166,7 +166,7 @@ L'application s'ouvre sur `http://localhost:3000`
 | PUT | `/api/projets/:id` | Modifier un projet |
 | DELETE | `/api/projets/:id` | Supprimer un projet |
 
-### Tâches (🔒 token requis)
+### Tâches (token requis)
 | Méthode | Endpoint | Description |
 |---|---|---|
 | GET | `/api/projets/:id/taches` | Lister les tâches |
@@ -174,7 +174,7 @@ L'application s'ouvre sur `http://localhost:3000`
 | PATCH | `/api/taches/:id/statut` | Changer le statut |
 | DELETE | `/api/taches/:id` | Supprimer une tâche |
 
-### Utilisateurs (🔒 token requis)
+### Utilisateurs (token requis)
 | Méthode | Endpoint | Description |
 |---|---|---|
 | PUT | `/api/utilisateurs/:id` | Modifier le profil |
@@ -182,7 +182,7 @@ L'application s'ouvre sur `http://localhost:3000`
 
 ---
 
-## 👥 Utilisateurs de test
+## Utilisateurs de test
 
 | Nom | Email | Mot de passe | Rôle |
 |---|---|---|---|
@@ -193,7 +193,7 @@ L'application s'ouvre sur `http://localhost:3000`
 
 ---
 
-## 🗂️ Structure du projet
+## Structure du projet
 
 ```
 projet-gestion/
@@ -217,7 +217,7 @@ projet-gestion/
 
 ---
 
-## 👩‍💻 Auteur
+## Auteur
 
 Développé par **Frederic** — Étudiante en Génie Logiciel
 
