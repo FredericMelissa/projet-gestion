@@ -25,6 +25,8 @@ const Projets = () => {
     });
     const [erreur, setErreur]               = useState('');
     const [succes, setSucces]               = useState('');
+    const [pageCourante, setPageCourante] = useState(1);
+    const projetsParPage = 6;
 
     // ── CHARGEMENT DES PROJETS ──
     const chargerProjets = async () => {
@@ -44,11 +46,17 @@ const Projets = () => {
 
     // ── FILTRAGE PAR RECHERCHE ──
     // On filtre les projets selon ce que l'utilisateur tape
+    
     const projetsFiltres = projets.filter(p =>
         p.titre.toLowerCase().includes(recherche.toLowerCase()) ||
         p.description?.toLowerCase().includes(recherche.toLowerCase())
     );
 
+    // Pagination
+    const totalPages    = Math.ceil(projetsFiltres.length / projetsParPage);
+    const debut         = (pageCourante - 1) * projetsParPage;
+    const fin           = debut + projetsParPage;
+    const projetsPagines = projetsFiltres.slice(debut, fin);
     // ── CRÉER UN PROJET ──
     const creerProjet = async (e) => {
         e.preventDefault();
@@ -126,7 +134,12 @@ const Projets = () => {
                         type="text"
                         placeholder="Rechercher un projet..."
                         value={recherche}
-                        onChange={(e) => setRecherche(e.target.value)}
+                        onChange={(e) => {
+                            setRecherche(e.target.value)
+                            setPageCourante(1); // reset à la première page à chaque nouvelle recherche
+                        }
+
+                        }
                         style={styles.searchInput}
                     />
                 </div>
@@ -153,7 +166,7 @@ const Projets = () => {
                     </div>
                 ) : (
                     <div style={styles.grid}>
-                        {projetsFiltres.map((projet, index) => (
+                        {projetsPagines.map((projet, index) => (
                             <div
                                 key={projet.id}
                                 style={styles.card}
@@ -228,6 +241,56 @@ const Projets = () => {
                                 </div>
                             </div>
                         ))}
+                    </div>
+                )}
+
+                {/* ── PAGINATION ── */}
+                {totalPages > 1 && (
+                    <div style={styles.pagination}>
+                        <button
+                            style={{
+                                ...styles.pageBtn,
+                                opacity : pageCourante === 1 ? 0.4 : 1,
+                                cursor  : pageCourante === 1 ? 'not-allowed' : 'pointer',
+                            }}
+                            onClick={() => setPageCourante(p => Math.max(1, p - 1))}
+                            disabled={pageCourante === 1}
+                        >
+                            ← Précédent
+                        </button>
+
+                        <div style={styles.pageNombres}>
+                            {Array.from({ length: totalPages }, (_, i) => i + 1).map(num => (
+                                <button
+                                    key={num}
+                                    style={{
+                                        ...styles.pageNombre,
+                                        background : pageCourante === num
+                                            ? 'linear-gradient(135deg, #6C63FF, #00D4AA)'
+                                            : 'transparent',
+                                        color      : pageCourante === num
+                                            ? 'white' : '#8892B0',
+                                        border     : pageCourante === num
+                                            ? 'none' : '1px solid #2D3561',
+                                    }}
+                                    onClick={() => setPageCourante(num)}
+                                >
+                                    {num}
+                                </button>
+                            ))}
+                        </div>
+
+                        <button
+                            style={{
+                                ...styles.pageBtn,
+                                opacity : pageCourante === totalPages ? 0.4 : 1,
+                                cursor  : pageCourante === totalPages ? 'not-allowed' : 'pointer',
+                            }}
+                            onClick={() => setPageCourante(p => Math.min(totalPages, p + 1))}
+                            disabled={pageCourante === totalPages}
+                        >
+                            Suivant →
+                        </button>
                     </div>
                 )}
             </main>
@@ -572,6 +635,42 @@ const styles = {
         fontFamily      : 'Inter, sans-serif',
         cursor          : 'pointer',
     },
+
+    pagination: {
+    display        : 'flex',
+    justifyContent : 'center',
+    alignItems     : 'center',
+    gap            : '16px',
+    marginTop      : '32px',
+    paddingBottom  : '32px',
+},
+pageBtn: {
+    display      : 'flex',
+    alignItems   : 'center',
+    padding      : '10px 20px',
+    background   : '#1E2139',
+    border       : '1px solid #2D3561',
+    borderRadius : '8px',
+    color        : '#E2E8F0',
+    fontSize     : '14px',
+    fontFamily   : 'Inter, sans-serif',
+    fontWeight   : '500',
+    transition   : 'all 0.2s ease',
+},
+pageNombres: {
+    display : 'flex',
+    gap     : '8px',
+},
+pageNombre: {
+    width        : '36px',
+    height       : '36px',
+    borderRadius : '8px',
+    fontSize     : '14px',
+    fontFamily   : 'Inter, sans-serif',
+    fontWeight   : '600',
+    cursor       : 'pointer',
+    transition   : 'all 0.2s ease',
+},
 };
 
 export default Projets;

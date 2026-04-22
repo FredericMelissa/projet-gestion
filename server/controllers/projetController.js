@@ -11,8 +11,11 @@ const db = require('../config/db');
 // ────────────────────────────────────────────────────────────
 const listerProjets = async (req, res) => {
     try {
+        // On récupère l'id de l'utilisateur connecté
+        const utilisateurId = req.utilisateur.id;
+
         const [projets] = await db.execute(`
-            SELECT 
+            SELECT DISTINCT
                 p.id,
                 p.titre,
                 p.description,
@@ -21,8 +24,12 @@ const listerProjets = async (req, res) => {
                 u.nom AS createur_nom
             FROM projets p
             JOIN utilisateurs u ON p.createur_id = u.id
+            LEFT JOIN projet_membres pm ON p.id = pm.projet_id
+            WHERE 
+                p.createur_id = ?        -- projets qu'il a créés
+                OR pm.utilisateur_id = ? -- projets où il est membre
             ORDER BY p.date_creation DESC
-        `);
+        `, [utilisateurId, utilisateurId]);
 
         res.status(200).json(projets);
 

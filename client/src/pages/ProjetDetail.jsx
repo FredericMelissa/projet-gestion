@@ -7,7 +7,7 @@ import { useState, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { DragDropContext, Droppable, Draggable } from "@hello-pangea/dnd";
 import api from "../services/api";
-import { FiPlus, FiArrowLeft, FiTrash2, FiCheck } from "react-icons/fi";
+import { FiPlus, FiArrowLeft, FiTrash2, FiCheck, FiMessageSquare } from "react-icons/fi";
 
 // Les 3 colonnes du Kanban
 const COLONNES = [
@@ -19,14 +19,23 @@ const COLONNES = [
 export default function ProjetDetail() {
     const { id } = useParams();
     const navigate = useNavigate();
-
+    const [tacheSelectionnee, setTacheSelectionnee] = useState(null);
+    const [commentaires, setCommentaires]           = useState([]);
+    const [nouveauCommentaire, setNouveauCommentaire] = useState('');
+    const [chargementCommentaires, setChargementCommentaires] = useState(false);
+    const [rechercheMembre, setRechercheMembre] = useState('');
+    const [membres, setMembres] = useState([]);
+    const [tousUtilisateurs, setTousUtilisateurs] = useState([]);
+    const [membreSelectionne, setMembreSelectionne] = useState('');
+    const [succesAjout, setSuccesAjout] = useState('');
+    const [erreurAjout, setErreurAjout] = useState('');
     const [projet, setProjet]         = useState(null);
     const [taches, setTaches]         = useState([]);
     const [chargement, setChargement] = useState(true);
     const [erreur, setErreur]         = useState("");
     const [modalOuvert, setModalOuvert] = useState(false);
     const [nouvelleTache, setNouvelleTache] = useState({
-        titre: "", description: "", echeance: "",
+        titre: "", description: "", echeance: "", assigne_a_id : "",
     });
 
     useEffect(() => {
@@ -34,18 +43,83 @@ export default function ProjetDetail() {
     }, [id]);
 
     async function chargerDonnees() {
+      try {
+          setChargement(true);
+          const [resProjet, resTaches, resMembres, tousUsers] = await Promise.all([
+              api.get(`/projets/${id}`),
+              api.get(`/projets/${id}/taches`),
+              api.get(`/utilisateurs/projet/${id}/membres`),
+              api.get(`/utilisateurs`),
+          ]);
+          setProjet(resProjet.data);
+          setTaches(resTaches.data);
+          setMembres(resMembres.data);
+          setTousUtilisateurs(tousUsers.data);
+      } catch (err) {
+          setErreur("Impossible de charger le projet.");
+      } finally {
+          setChargement(false);
+      }
+    }
+
+
+    async function ajouterMembre(e) {
+      e.preventDefault();
+      setErreurAjout('');
+      setSuccesAjout('');
+
+      if (!membreSelectionne) {
+          setErreurAjout('Sélectionne un utilisateur');
+          return;
+      }
+
+      try {
+          await api.post(`/utilisateurs/projet/${id}/membres`, {
+              utilisateur_id: membreSelectionne
+          });
+          setSuccesAjout('✅ Membre ajouté !');
+          setMembreSelectionne('');
+          chargerDonnees();
+          setTimeout(() => setSuccesAjout(''), 3000);
+      } catch (erreur) {
+          setErreurAjout(erreur.response?.data?.message || 'Erreur lors de l\'ajout');
+      }
+    }
+
+
+    async function chargerCommentaires(tacheId) {
+        setChargementCommentaires(true);
         try {
-            setChargement(true);
-            const [resProjet, resTaches] = await Promise.all([
-                api.get(`/projets/${id}`),
-                api.get(`/projets/${id}/taches`),
-            ]);
-            setProjet(resProjet.data);
-            setTaches(resTaches.data);
-        } catch (err) {
-            setErreur("Impossible de charger le projet.");
+            const reponse = await api.get(`/taches/${tacheId}/commentaires`);
+            setCommentaires(reponse.data);
+        } catch {
+            console.error('Erreur chargement commentaires');
         } finally {
-            setChargement(false);
+            setChargementCommentaires(false);
+        }
+    }
+
+    async function envoyerCommentaire(e) {
+    e.preventDefault();
+    if (!nouveauCommentaire.trim()) return;
+
+    try {
+        await api.post(`/taches/${tacheSelectionnee.id}/commentaires`, {
+            contenu: nouveauCommentaire
+        });
+        setNouveauCommentaire('');
+        chargerCommentaires(tacheSelectionnee.id);
+    } catch {
+        console.error('Erreur envoi commentaire');
+    }
+}
+
+    async function supprimerCommentaire(commentaireId) {
+        try {
+            await api.delete(`/taches/commentaires/${commentaireId}`);
+            chargerCommentaires(tacheSelectionnee.id);
+        } catch {
+            console.error('Erreur suppression commentaire');
         }
     }
 
@@ -131,6 +205,16 @@ export default function ProjetDetail() {
     if (erreur)     return <div style={styles.centre}>{erreur}</div>;
     if (!projet)    return <div style={styles.centre}>Projet introuvable.</div>;
 
+
+        // Calcul de la progression
+    const totalTaches    = taches.length;
+    const tachesTerminees = taches.filter(t => t.statut === 'termine').length;
+    const progression    = totalTaches > 0
+        ? Math.round((tachesTerminees / totalTaches) * 100)
+        : 0;
+    const toutTermine   = totalTaches > 0 && tachesTerminees === totalTaches;
+
+
     return (
         <div style={styles.page}>
 
@@ -167,6 +251,130 @@ export default function ProjetDetail() {
                     <span style={styles.statLabel}>Total</span>
                     <span style={styles.statBadge}>{taches.length} tâches</span>
                 </div>
+            </div>
+
+            {/* ── BARRE DE PROGRESSION ── */}
+            <div style={styles.progressSection}>
+              <div style={styles.progressHeader}>
+                <span style={styles.progressLabel}>
+                    Progression du projet
+                </span>
+                <span style={{
+                    ...styles.progressPct,
+                    color: progression === 100 ? '#6BCB77' : '#6C63FF'
+                }}>
+                    {progression}%
+                </span>
+              </div>
+              <div style={styles.progressBar}>
+                <div style={{
+                    ...styles.progressFill,
+                    width      : `${progression}%`,
+                    background : progression === 100
+                        ? 'linear-gradient(90deg, #6BCB77, #00D4AA)'
+                        : 'linear-gradient(90deg, #6C63FF, #00D4AA)',
+                }}/>
+              </div>
+
+              {/* Message quand tout est terminé */}
+              {toutTermine && (
+                <div style={styles.felicitations}>
+                    🎉 Toutes les tâches sont terminées !
+                    Vous pouvez archiver ce projet.
+                  <button
+                    style={styles.btnArchiver}
+                    onClick={async () => {
+                        try {
+                            await api.put(`/projets/${id}`, { statut: 'archive' });
+                            navigate('/projets');
+                        } catch (erreur) {
+                            if (erreur.response?.status === 403) {
+                                alert('❌ Seul le créateur du projet peut l\'archiver !');
+                            } else {
+                                alert('Une erreur est survenue.');
+                            }
+                        }
+                    }}
+                  >
+                    Archiver le projet
+                  </button>
+                </div>
+              )}
+            </div>                
+
+
+                  {/* ── SECTION MEMBRES ── */}
+            <div style={styles.membresSection}>
+                <h3 style={styles.membresTitre}>👥 Membres du projet</h3>
+
+                {/* Liste des membres actuels */}
+                <div style={styles.membresList}>
+                    {membres.map(membre => (
+                        <div key={membre.id} style={styles.membreBadge}>
+                            <div style={styles.membreAvatar}>
+                                {membre.nom.charAt(0).toUpperCase()}
+                            </div>
+                            <span style={styles.membreNom}>{membre.nom}</span>
+                        </div>
+                    ))}
+                </div>
+
+                {/* Formulaire d'ajout avec recherche */}
+          <form onSubmit={ajouterMembre} style={styles.ajoutMembreForm}>
+              {succesAjout && (
+                  <p style={styles.alertSuccess}>{succesAjout}</p>
+              )}
+              {erreurAjout && (
+                  <p style={styles.alertError}>⚠️ {erreurAjout}</p>
+              )}
+              <div style={styles.ajoutMembreRow}>
+                  <div style={{position: 'relative', flex: 1}}>
+                      <input
+                          type="text"
+                          placeholder="🔍 Rechercher un utilisateur..."
+                          value={rechercheMembre}
+                          onChange={(e) => {
+                              setRechercheMembre(e.target.value);
+                              setMembreSelectionne('');
+                          }}
+                          style={styles.selectMembre}
+                      />
+            {/* Liste de suggestions */}
+            {rechercheMembre && (
+                <div style={styles.suggestions}>
+                  {tousUtilisateurs
+                    .filter(u =>
+                      !membres.find(m => m.id === u.id) &&
+                      (u.nom.toLowerCase().includes(rechercheMembre.toLowerCase()) ||
+                      u.email.toLowerCase().includes(rechercheMembre.toLowerCase()))
+                    )
+                    .map(u => (
+                      <div
+                          key={u.id}
+                          style={styles.suggestionItem}
+                          onClick={() => {
+                              setMembreSelectionne(u.id);
+                              setRechercheMembre(u.nom);
+                          }}
+                      >
+                          <div style={styles.membreAvatar}>
+                              {u.nom.charAt(0).toUpperCase()}
+                          </div>
+                          <div>
+                              <p style={styles.suggestionNom}>{u.nom}</p>
+                              <p style={styles.suggestionEmail}>{u.email}</p>
+                          </div>
+                      </div>
+                    ))
+                  }
+                </div>
+            )}
+            </div>
+            <button type="submit" style={styles.btnAjouterMembre}>
+                <FiPlus /> Ajouter
+            </button>
+        </div>
+        </form>
             </div>
 
             {/* ── TABLEAU KANBAN AVEC DRAG & DROP ── */}
@@ -215,83 +423,95 @@ export default function ProjetDetail() {
                                     >
                                         {tachesDeLaColonne(colonne.id).map((tache, index) => (
 
-                                            // Draggable = carte qu'on peut glisser
-                                            <Draggable
-                                                key={tache.id}
-                                                draggableId={String(tache.id)}
-                                                index={index}
-                                            >
-                                                {(provided, snapshot) => (
-                                                    <div
-                                                        ref={provided.innerRef}
-                                                        {...provided.draggableProps}
-                                                        {...provided.dragHandleProps}
-                                                        style={{
-                                                            ...styles.carte,
-                                                            ...provided.draggableProps.style,
-                                                            // Effet visuel pendant le glissement
-                                                            boxShadow: snapshot.isDragging
-                                                                ? `0 8px 32px rgba(108,99,255,0.4)`
-                                                                : 'none',
-                                                            transform: snapshot.isDragging
-                                                                ? `${provided.draggableProps.style?.transform} rotate(2deg)`
-                                                                : provided.draggableProps.style?.transform,
-                                                            opacity: snapshot.isDragging ? 0.9 : 1,
-                                                            border: snapshot.isDragging
-                                                                ? '1px solid #6C63FF'
-                                                                : '1px solid #2D3561',
-                                                        }}
+                                        // Draggable = carte qu'on peut glisser
+                                        <Draggable
+                                          key={tache.id}
+                                          draggableId={String(tache.id)}
+                                          index={index}
+                                      >
+                                          {(provided, snapshot) => (
+                                              <div
+                                                  ref={provided.innerRef}
+                                                  {...provided.draggableProps}
+                                                  {...provided.dragHandleProps}
+                                                  style={{
+                                                      ...styles.carte,
+                                                      ...provided.draggableProps.style,
+                                                      boxShadow: snapshot.isDragging
+                                                          ? `0 8px 32px rgba(108,99,255,0.4)`
+                                                          : 'none',
+                                                      transform: snapshot.isDragging
+                                                          ? `${provided.draggableProps.style?.transform} rotate(2deg)`
+                                                          : provided.draggableProps.style?.transform,
+                                                      opacity: snapshot.isDragging ? 0.9 : 1,
+                                                      border: snapshot.isDragging
+                                                          ? '1px solid #6C63FF'
+                                                          : '1px solid #2D3561',
+                                                  }}
+                                              >
+                                                  {/* Indicateur de couleur */}
+                                                  <div style={{
+                                                      width        : '3px',
+                                                      height       : '100%',
+                                                      background   : colonne.couleur,
+                                                      position     : 'absolute',
+                                                      left         : 0,
+                                                      top          : 0,
+                                                      borderRadius : '10px 0 0 10px',
+                                                  }}/>
+
+                                                  <p style={styles.titreTache}>{tache.titre}</p>
+
+                                                  {tache.description && (
+                                                      <p style={styles.descTache}>{tache.description}</p>
+                                                  )}
+
+                                                  {tache.echeance && (
+                                                      <p style={styles.echeance}>
+                                                          📅 {new Date(tache.echeance).toLocaleDateString("fr-FR")}
+                                                      </p>
+                                                  )}
+
+                                                  {/* Affiche à qui la tâche est assignée */}
+                                                  {tache.assigne_a_nom && (
+                                                      <p style={styles.assigne}>
+                                                          👤 {tache.assigne_a_nom}
+                                                      </p>
+                                                  )}
+
+                                                  <div style={styles.actions}>
+                                                    {statutSuivant(tache.statut) && (
+                                                      <button
+                                                          style={styles.btnAvancer}
+                                                          onClick={() => changerStatut(
+                                                              tache.id,
+                                                              statutSuivant(tache.statut)
+                                                          )}
+                                                      >
+                                                          <FiCheck /> Avancer
+                                                      </button>
+                                                    )}
+                                                    {/* ← NOUVEAU bouton commentaires */}
+                                                    <button
+                                                      style={styles.btnCommentaire}
+                                                      onClick={(e) => {
+                                                        e.stopPropagation();
+                                                        setTacheSelectionnee(tache);
+                                                        chargerCommentaires(tache.id);
+                                                      }}
                                                     >
-                                                        {/* Indicateur de couleur */}
-                                                        <div style={{
-                                                            width      : '3px',
-                                                            height     : '100%',
-                                                            background : colonne.couleur,
-                                                            position   : 'absolute',
-                                                            left       : 0,
-                                                            top        : 0,
-                                                            borderRadius: '10px 0 0 10px',
-                                                        }}/>
-
-                                                        <p style={styles.titreTache}>
-                                                            {tache.titre}
-                                                        </p>
-
-                                                        {tache.description && (
-                                                            <p style={styles.descTache}>
-                                                                {tache.description}
-                                                            </p>
-                                                        )}
-
-                                                        {tache.echeance && (
-                                                            <p style={styles.echeance}>
-                                                                📅 {new Date(tache.echeance)
-                                                                    .toLocaleDateString("fr-FR")}
-                                                            </p>
-                                                        )}
-
-                                                        <div style={styles.actions}>
-                                                            {statutSuivant(tache.statut) && (
-                                                                <button
-                                                                    style={styles.btnAvancer}
-                                                                    onClick={() => changerStatut(
-                                                                        tache.id,
-                                                                        statutSuivant(tache.statut)
-                                                                    )}
-                                                                >
-                                                                    <FiCheck /> Avancer
-                                                                </button>
-                                                            )}
-                                                            <button
-                                                                style={styles.btnSupprimer}
-                                                                onClick={() => supprimerTache(tache.id)}
-                                                            >
-                                                                <FiTrash2 />
-                                                            </button>
-                                                        </div>
-                                                    </div>
-                                                )}
-                                            </Draggable>
+                                                      <FiMessageSquare />
+                                                    </button>
+                                                    <button
+                                                      style={styles.btnSupprimer}
+                                                      onClick={() => supprimerTache(tache.id)}
+                                                  >
+                                                      <FiTrash2 />
+                                                    </button>
+                                                </div>
+                                              </div>
+                                          )}
+                                      </Draggable>
                                         ))}
 
                                         {/* Espace réservé pendant le glissement */}
@@ -312,62 +532,170 @@ export default function ProjetDetail() {
 
             {/* ── MODAL CRÉATION ── */}
             {modalOuvert && (
+              <div style={styles.overlay}>
+                  <div style={styles.modal}>
+                      <h2 style={styles.titreModal}>✨ Nouvelle tâche</h2>
+
+                      <form onSubmit={creerTache}>
+
+                          {/* Champ Titre */}
+                          <div style={styles.champ}>
+                              <label style={styles.label}>TITRE *</label>
+                              <input
+                                  style={styles.input}
+                                  type="text"
+                                  placeholder="Ex : Créer la page login"
+                                  value={nouvelleTache.titre}
+                                  onChange={(e) => setNouvelleTache({
+                                      ...nouvelleTache, titre: e.target.value
+                                  })}
+                                  required
+                                  autoFocus
+                              />
+                          </div>
+
+                          {/* Champ Description */}
+                          <div style={styles.champ}>
+                              <label style={styles.label}>DESCRIPTION</label>
+                              <textarea
+                                  style={{...styles.input, height: "80px", resize: "vertical"}}
+                                  placeholder="Détails de la tâche..."
+                                  value={nouvelleTache.description}
+                                  onChange={(e) => setNouvelleTache({
+                                      ...nouvelleTache, description: e.target.value
+                                  })}
+                              />
+                          </div>
+
+                          {/* Champ Échéance */}
+                          <div style={styles.champ}>
+                              <label style={styles.label}>ÉCHÉANCE</label>
+                              <input
+                                  style={styles.input}
+                                  type="date"
+                                  value={nouvelleTache.echeance}
+                                  onChange={(e) => setNouvelleTache({
+                                      ...nouvelleTache, echeance: e.target.value
+                                  })}
+                              />
+                          </div>
+
+                          {/* ← NOUVEAU : Champ Assignation */}
+                          <div style={styles.champ}>
+                              <label style={styles.label}>ASSIGNER À</label>
+                              <select
+                                  style={styles.input}
+                                  value={nouvelleTache.assigne_a_id}
+                                  onChange={(e) => setNouvelleTache({
+                                      ...nouvelleTache, assigne_a_id: e.target.value
+                                  })}
+                              >
+                                  <option value="">— Non assigné —</option>
+                                  {membres.map(membre => (
+                                      <option key={membre.id} value={membre.id}>
+                                          {membre.nom}
+                                      </option>
+                                  ))}
+                              </select>
+                          </div>
+
+                          {/* Boutons */}
+                          <div style={styles.boutonsModal}>
+                              <button
+                                  type="button"
+                                  style={styles.btnAnnuler}
+                                  onClick={() => setModalOuvert(false)}
+                              >
+                                  Annuler
+                              </button>
+                              <button type="submit" style={styles.btnCreerModal}>
+                                  <FiPlus /> Créer la tâche
+                              </button>
+                          </div>
+
+                      </form>
+                  </div>
+              </div>
+          )}
+
+            {/* ── MODAL COMMENTAIRES ── */}
+            {tacheSelectionnee && (
                 <div style={styles.overlay}>
-                    <div style={styles.modal}>
-                        <h2 style={styles.titreModal}>✨ Nouvelle tâche</h2>
+                    <div style={{...styles.modal, maxWidth: '600px'}}>
 
-                        <form onSubmit={creerTache}>
-                            <div style={styles.champ}>
-                                <label style={styles.label}>TITRE *</label>
-                                <input
-                                    style={styles.input}
-                                    type="text"
-                                    placeholder="Ex : Créer la page login"
-                                    value={nouvelleTache.titre}
-                                    onChange={(e) => setNouvelleTache({
-                                        ...nouvelleTache, titre: e.target.value
-                                    })}
-                                    required
-                                    autoFocus
-                                />
+                        {/* En-tête */}
+                        <div style={styles.commentaireHeader}>
+                            <div>
+                                <h2 style={styles.titreModal}>
+                                    💬 Commentaires
+                                </h2>
+                                <p style={styles.commentaireSousTitre}>
+                                    {tacheSelectionnee.titre}
+                                </p>
                             </div>
+                            <button
+                                style={styles.btnFermer}
+                                onClick={() => {
+                                    setTacheSelectionnee(null);
+                                    setCommentaires([]);
+                                }}
+                            >
+                                ✕
+                            </button>
+                        </div>
 
-                            <div style={styles.champ}>
-                                <label style={styles.label}>DESCRIPTION</label>
-                                <textarea
-                                    style={{...styles.input, height: "80px", resize: "vertical"}}
-                                    placeholder="Détails de la tâche..."
-                                    value={nouvelleTache.description}
-                                    onChange={(e) => setNouvelleTache({
-                                        ...nouvelleTache, description: e.target.value
-                                    })}
-                                />
-                            </div>
+                        {/* Liste des commentaires */}
+                        <div style={styles.commentairesList}>
+                            {chargementCommentaires ? (
+                                <p style={styles.commentaireVide}>Chargement...</p>
+                            ) : commentaires.length === 0 ? (
+                                <p style={styles.commentaireVide}>
+                                    Aucun commentaire pour le moment. Soyez le premier ! 💬
+                                </p>
+                            ) : (
+                                commentaires.map(commentaire => (
+                                    <div key={commentaire.id} style={styles.commentaireItem}>
+                                        <div style={styles.commentaireAvatar}>
+                                            {commentaire.auteur_nom.charAt(0).toUpperCase()}
+                                        </div>
+                                        <div style={styles.commentaireContenu}>
+                                            <div style={styles.commentaireTopRow}>
+                                                <span style={styles.commentaireAuteur}>
+                                                    {commentaire.auteur_nom}
+                                                </span>
+                                                <span style={styles.commentaireDate}>
+                                                    {new Date(commentaire.date_creation)
+                                                        .toLocaleDateString('fr-FR')}
+                                                </span>
+                                            </div>
+                                            <p style={styles.commentaireTexte}>
+                                                {commentaire.contenu}
+                                            </p>
+                                        </div>
+                                        <button
+                                            style={styles.btnSupprimerCommentaire}
+                                            onClick={() => supprimerCommentaire(commentaire.id)}
+                                        >
+                                            <FiTrash2 />
+                                        </button>
+                                    </div>
+                                ))
+                            )}
+                        </div>
 
-                            <div style={styles.champ}>
-                                <label style={styles.label}>ÉCHÉANCE</label>
-                                <input
-                                    style={styles.input}
-                                    type="date"
-                                    value={nouvelleTache.echeance}
-                                    onChange={(e) => setNouvelleTache({
-                                        ...nouvelleTache, echeance: e.target.value
-                                    })}
-                                />
-                            </div>
-
-                            <div style={styles.boutonsModal}>
-                                <button
-                                    type="button"
-                                    style={styles.btnAnnuler}
-                                    onClick={() => setModalOuvert(false)}
-                                >
-                                    Annuler
-                                </button>
-                                <button type="submit" style={styles.btnCreerModal}>
-                                    <FiPlus /> Créer la tâche
-                                </button>
-                            </div>
+                        {/* Formulaire nouveau commentaire */}
+                        <form onSubmit={envoyerCommentaire} style={styles.commentaireForm}>
+                            <input
+                                type="text"
+                                placeholder="Écrire un commentaire..."
+                                value={nouveauCommentaire}
+                                onChange={(e) => setNouveauCommentaire(e.target.value)}
+                                style={styles.commentaireInput}
+                                autoFocus
+                            />
+                            <button type="submit" style={styles.btnEnvoyer}>
+                                Envoyer
+                            </button>
                         </form>
                     </div>
                 </div>
@@ -385,6 +713,12 @@ const styles = {
         color      : "#E2E8F0",
         fontFamily : "Inter, sans-serif",
     },
+    assigne: {
+    margin   : "0 0 8px",
+    fontSize : "12px",
+    color    : "#6C63FF",
+    fontWeight: "500",
+    },
     centre: {
         display        : "flex",
         justifyContent : "center",
@@ -392,6 +726,96 @@ const styles = {
         height         : "100vh",
         color          : "#E2E8F0",
         background     : "#0F1117",
+    },
+    progressSection: {
+    background   : '#1E2139',
+    borderRadius : '12px',
+    padding      : '20px',
+    marginBottom : '24px',
+    border       : '1px solid #2D3561',
+    },
+    progressHeader: {
+        display        : 'flex',
+        justifyContent : 'space-between',
+        alignItems     : 'center',
+        marginBottom   : '10px',
+    },
+    progressLabel: {
+        fontSize   : '14px',
+        color      : '#8892B0',
+        fontWeight : '500',
+    },
+    progressPct: {
+        fontSize   : '18px',
+        fontWeight : '700',
+    },
+    progressBar: {
+        width        : '100%',
+        height       : '8px',
+        background   : '#0F1117',
+        borderRadius : '4px',
+        overflow     : 'hidden',
+    },
+    progressFill: {
+        height       : '100%',
+        borderRadius : '4px',
+        transition   : 'width 0.6s ease',
+    },
+    felicitations: {
+        display        : 'flex',
+        alignItems     : 'center',
+        justifyContent : 'space-between',
+        marginTop      : '16px',
+        padding        : '12px 16px',
+        background     : 'rgba(107,203,119,0.1)',
+        border         : '1px solid rgba(107,203,119,0.3)',
+        borderRadius   : '8px',
+        color          : '#6BCB77',
+        fontSize       : '14px',
+    },
+    btnArchiver: {
+        background   : 'linear-gradient(135deg, #6BCB77, #00D4AA)',
+        border       : 'none',
+        borderRadius : '6px',
+        color        : 'white',
+        padding      : '8px 16px',
+        cursor       : 'pointer',
+        fontSize     : '13px',
+        fontWeight   : '600',
+        fontFamily   : 'Inter, sans-serif',
+    },
+    suggestions: {
+    position      : 'absolute',
+    top           : '100%',
+    left          : 0,
+    right         : 0,
+    background    : '#1E2139',
+    border        : '1px solid #2D3561',
+    borderRadius  : '8px',
+    zIndex        : 100,
+    maxHeight     : '200px',
+    overflowY     : 'auto',
+    marginTop     : '4px',
+    },
+    suggestionItem: {
+        display       : 'flex',
+        alignItems    : 'center',
+        gap           : '10px',
+        padding       : '10px 14px',
+        cursor        : 'pointer',
+        borderBottom  : '1px solid #2D3561',
+        transition    : 'background 0.2s ease',
+    },
+    suggestionNom: {
+        fontSize      : '13px',
+        fontWeight    : '500',
+        color         : '#FFFFFF',
+        margin        : 0,
+    },
+    suggestionEmail: {
+        fontSize      : '11px',
+        color         : '#8892A4',
+        margin        : 0,
     },
     entete: {
         display     : "flex",
@@ -646,4 +1070,226 @@ const styles = {
         fontSize    : "14px",
         fontWeight  : "600",
     },
+
+    membresSection: {
+      background   : '#1E2139',
+      borderRadius : '12px',
+      padding      : '20px',
+      marginBottom : '24px',
+      border       : '1px solid #2D3561',
+    },
+    membresTitre: {
+      fontSize     : '16px',
+      fontWeight   : '600',
+      color        : '#FFFFFF',
+      marginBottom : '16px',
+    },
+    membresList: {
+      display      : 'flex',
+      flexWrap     : 'wrap',
+      gap          : '10px',
+      marginBottom : '16px',
+  },
+    membreBadge: {
+      display      : 'flex',
+      alignItems   : 'center',
+      gap          : '8px',
+      background   : '#0F1117',
+      borderRadius : '20px',
+      padding      : '6px 14px 6px 6px',
+      border       : '1px solid #2D3561',
+    },
+  membreAvatar: {
+    width          : '24px',
+    height         : '24px',
+    borderRadius   : '50%',
+    background     : 'linear-gradient(135deg, #6C63FF, #00D4AA)',
+    display        : 'flex',
+    alignItems     : 'center',
+    justifyContent : 'center',
+    fontSize       : '11px',
+    fontWeight     : '700',
+    color          : 'white',
+  },
+  membreNom: {
+    fontSize  : '13px',
+    color     : '#E2E8F0',
+  },
+  ajoutMembreForm: {
+    borderTop  : '1px solid #2D3561',
+    paddingTop : '16px',
+  },
+  ajoutMembreRow: {
+    display : 'flex',
+    gap     : '10px',
+  },
+  selectMembre: {
+    flex         : 1,
+    background   : '#0F1117',
+    border       : '1px solid #2D3561',
+    color        : '#E2E8F0',
+    borderRadius : '8px',
+    padding      : '10px 12px',
+    fontSize     : '14px',
+    fontFamily   : 'Inter, sans-serif',
+    outline      : 'none',
+  },
+  btnAjouterMembre: {
+    display      : 'flex',
+    alignItems   : 'center',
+    gap          : '6px',
+    background   : 'linear-gradient(135deg, #6C63FF, #00D4AA)',
+    border       : 'none',
+    color        : 'white',
+    padding      : '10px 16px',
+    borderRadius : '8px',
+    cursor       : 'pointer',
+    fontSize     : '14px',
+    fontWeight   : '600',
+    fontFamily   : 'Inter, sans-serif',
+  },
+  alertSuccess: {
+    background   : 'rgba(107,203,119,0.1)',
+    border       : '1px solid rgba(107,203,119,0.3)',
+    color        : '#6BCB77',
+    padding      : '8px 12px',
+    borderRadius : '6px',
+    fontSize     : '13px',
+    marginBottom : '10px',
+  },
+  alertError: {
+    background   : 'rgba(255,107,107,0.1)',
+    border       : '1px solid rgba(255,107,107,0.3)',
+    color        : '#FF6B6B',
+    padding      : '8px 12px',
+    borderRadius : '6px',
+    fontSize     : '13px',
+    marginBottom : '10px',
+  },
+  btnCommentaire: {
+    background   : 'transparent',
+    border       : '1px solid #2D3561',
+    color        : '#8892B0',
+    cursor       : 'pointer',
+    fontSize     : '14px',
+    borderRadius : '6px',
+    padding      : '4px 8px',
+    display      : 'flex',
+    alignItems   : 'center',
+},
+commentaireHeader: {
+    display        : 'flex',
+    justifyContent : 'space-between',
+    alignItems     : 'flex-start',
+    marginBottom   : '20px',
+},
+commentaireSousTitre: {
+    color    : '#8892B0',
+    fontSize : '13px',
+    margin   : '4px 0 0',
+},
+btnFermer: {
+    background   : 'transparent',
+    border       : '1px solid #2D3561',
+    color        : '#8892B0',
+    borderRadius : '6px',
+    padding      : '4px 10px',
+    cursor       : 'pointer',
+    fontSize     : '16px',
+},
+commentairesList: {
+    maxHeight    : '300px',
+    overflowY    : 'auto',
+    marginBottom : '16px',
+    display      : 'flex',
+    flexDirection: 'column',
+    gap          : '12px',
+},
+commentaireVide: {
+    textAlign  : 'center',
+    color      : '#8892B0',
+    fontSize   : '13px',
+    padding    : '20px',
+},
+commentaireItem: {
+    display   : 'flex',
+    gap       : '10px',
+    alignItems: 'flex-start',
+},
+commentaireAvatar: {
+    width          : '32px',
+    height         : '32px',
+    borderRadius   : '50%',
+    background     : 'linear-gradient(135deg, #6C63FF, #00D4AA)',
+    display        : 'flex',
+    alignItems     : 'center',
+    justifyContent : 'center',
+    fontSize       : '13px',
+    fontWeight     : '700',
+    color          : 'white',
+    flexShrink     : 0,
+},
+commentaireContenu: {
+    flex        : 1,
+    background  : '#0F1117',
+    borderRadius: '8px',
+    padding     : '10px 14px',
+    border      : '1px solid #2D3561',
+},
+commentaireTopRow: {
+    display        : 'flex',
+    justifyContent : 'space-between',
+    marginBottom   : '6px',
+},
+commentaireAuteur: {
+    fontSize   : '13px',
+    fontWeight : '600',
+    color      : '#6C63FF',
+},
+commentaireDate: {
+    fontSize : '11px',
+    color    : '#8892B0',
+},
+commentaireTexte: {
+    fontSize : '13px',
+    color    : '#E2E8F0',
+    margin   : 0,
+},
+btnSupprimerCommentaire: {
+    background : 'transparent',
+    border     : 'none',
+    color      : '#FF6B6B',
+    cursor     : 'pointer',
+    fontSize   : '14px',
+    padding    : '4px',
+    flexShrink : 0,
+},
+commentaireForm: {
+    display    : 'flex',
+    gap        : '10px',
+    borderTop  : '1px solid #2D3561',
+    paddingTop : '16px',
+},
+commentaireInput: {
+    flex         : 1,
+    background   : '#0F1117',
+    border       : '1px solid #2D3561',
+    color        : '#E2E8F0',
+    borderRadius : '8px',
+    padding      : '10px 14px',
+    fontSize     : '14px',
+    fontFamily   : 'Inter, sans-serif',
+    outline      : 'none',
+},
+btnEnvoyer: {
+    background   : 'linear-gradient(135deg, #6C63FF, #00D4AA)',
+    border       : 'none',
+    color        : 'white',
+    borderRadius : '8px',
+    padding      : '10px 20px',
+    cursor       : 'pointer',
+    fontSize     : '14px',
+    fontWeight   : '600',
+    fontFamily   : 'Inter, sans-serif',
+},
 };
